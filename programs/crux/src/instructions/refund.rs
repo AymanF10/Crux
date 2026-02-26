@@ -73,7 +73,7 @@ impl<'info> Refund<'info> {
 
         let close_accounts = CloseAccount {
             account: self.vault.to_account_info(),
-            destination: self.maker.to_account_info(), // giving rent back to maker
+            destination: self.maker.to_account_info(), 
             authority: self.crux.to_account_info(),
         };
 

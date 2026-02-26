@@ -15,7 +15,7 @@ pub struct Make <'info> {
     pub maker: Signer<'info>,
 
     #[account(
-        mint::token_program = token_program // checking if both mint is of same token program
+        mint::token_program = token_program 
     )]
     pub mint_a: InterfaceAccount<'info, Mint>,
 
