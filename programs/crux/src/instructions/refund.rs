@@ -1,17 +1,26 @@
 use anchor_lang::prelude::*;
-use anchor_spl::{associated_token::AssociatedToken, token_interface::{transfer_checked, close_account, CloseAccount, Mint, TokenAccount, TokenInterface, TransferChecked}};
 
-use crate::state::Escrow;
+use anchor_spl::{
+    associated_token::AssociatedToken,
+    token_interface::{
+        close_account, transfer_checked, CloseAccount, Mint, TokenAccount, TokenInterface,
+        TransferChecked,
+    },
+};
+use crate::state::Crux;
 
 #[derive(Accounts)]
 pub struct Refund<'info> {
     #[account(mut)]
     pub maker: Signer<'info>,
-    #[account(mint::token_program = token_program)]
+
+    #[account(
+        mint::token_program = token_program
+    )]
     pub mint_a: InterfaceAccount<'info, Mint>,
 
     #[account(
-        mut, 
+        mut,
         associated_token::mint = mint_a,
         associated_token::authority = maker,
         associated_token::token_program = token_program
@@ -23,67 +32,57 @@ pub struct Refund<'info> {
         close = maker,
         has_one = mint_a,
         has_one = maker,
-        seeds = [b"escrow", maker.key().as_ref(), escrow.seed.to_le_bytes().as_ref()],
-        bump = escrow.bump,
+        seeds = [b"crux", maker.key().as_ref(), crux.seed.to_le_bytes().as_ref()],
+        bump = crux.bump
     )]
-    pub escrow: Account<'info, Escrow>,
-    
+    pub crux: Account<'info, Crux>,
+
     #[account(
         mut,
         associated_token::mint = mint_a,
-        associated_token::authority = escrow,
-        associated_token::token_program = token_program,
+        associated_token::authority = crux,
+        associated_token::token_program = token_program
     )]
     pub vault: InterfaceAccount<'info, TokenAccount>,
+
     pub associated_token_program: Program<'info, AssociatedToken>,
     pub token_program: Interface<'info, TokenInterface>,
-    pub system_program: Program<'info, System>,     
+    pub system_program: Program<'info, System>,
 }
 
 impl<'info> Refund<'info> {
     pub fn refund_and_close_vault(&mut self) -> Result<()> {
+
         let signer_seeds: [&[&[u8]]; 1] = [&[
-            b"escrow",
+            b"crux",
             self.maker.to_account_info().key.as_ref(),
-            &self.escrow.seed.to_le_bytes()[..],
-            &[self.escrow.bump],
+            &self.crux.seed.to_le_bytes()[..],
+            &[self.crux.bump],
         ]];
 
-        let transfer_accounts = TransferChecked {
+        let transfer_account = TransferChecked {
             from: self.vault.to_account_info(),
             mint: self.mint_a.to_account_info(),
             to: self.maker_ata_a.to_account_info(),
-            authority: self.escrow.to_account_info(),
+            authority: self.crux.to_account_info(),
         };
 
-        let tranfer_accounts = TransferChecked {
-            from: self.vault.to_account_info(),
-            mint: self.mint_a.to_account_info(),
-            to: self.maker_ata_a.to_account_info(),
-            authority: self.escrow.to_account_info(),
-        };
+        let cpi_ctx = CpiContext::new_with_signer(self.token_program.to_account_info(), transfer_account, &signer_seeds);
 
-        let transfer_cpi_ctx = CpiContext::new_with_signer(
-            self.token_program.to_account_info(),
-            transfer_accounts,
-            &signer_seeds
-        );
-        transfer_checked(transfer_cpi_ctx, self.vault.amount, self.mint_a.decimals)?;
+        transfer_checked(cpi_ctx, self.vault.amount, self.mint_a.decimals)?;
 
         let close_accounts = CloseAccount {
             account: self.vault.to_account_info(),
-            destination: self.maker.to_account_info(),
-            authority: self.escrow.to_account_info(),
+            destination: self.maker.to_account_info(), // giving rent back to maker
+            authority: self.crux.to_account_info(),
         };
 
         let close_cpi_ctx = CpiContext::new_with_signer(
             self.token_program.to_account_info(),
             close_accounts,
-            &signer_seeds
+            &signer_seeds,
         );
+
         close_account(close_cpi_ctx)
-
-
-
     }
 }

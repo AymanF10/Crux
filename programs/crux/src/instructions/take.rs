@@ -1,7 +1,14 @@
 use anchor_lang::prelude::*;
-use anchor_spl::{associated_token::AssociatedToken, token_interface::{transfer_checked, close_account, CloseAccount, Mint, TokenAccount, TokenInterface, TransferChecked}};
 
-use crate::state::Escrow;
+use anchor_spl::{
+    associated_token::AssociatedToken,
+    token_interface::{
+        close_account, transfer_checked, CloseAccount, Mint, TokenAccount, TokenInterface,
+        TransferChecked,
+    },
+};
+
+use crate::state::Crux;
 
 
 #[derive(Accounts)]
@@ -12,14 +19,18 @@ pub struct Take<'info> {
     #[account(mut)]
     pub taker: Signer<'info>,
 
-    #[account(mint::token_program = token_program)]
-    pub mint_a: InterfaceAccount<'info, Mint>, 
+    #[account(
+        mint::token_program = token_program
+    )]
+    pub mint_a: InterfaceAccount<'info, Mint>,
 
-    #[account(mint::token_program = token_program)]
+    #[account(
+        mint::token_program = token_program
+    )]
     pub mint_b: InterfaceAccount<'info, Mint>,
     
     #[account(
-        init,
+        init_if_needed,  
         payer = taker,
         associated_token::mint = mint_a,
         associated_token::authority = taker,
@@ -36,7 +47,7 @@ pub struct Take<'info> {
     pub taker_ata_b: InterfaceAccount<'info, TokenAccount>,
 
     #[account(
-        init,
+        init_if_needed,
         payer = taker,
         associated_token::mint = mint_b,
         associated_token::authority = maker,
@@ -47,16 +58,16 @@ pub struct Take<'info> {
     #[account(
         mut,
         close = maker,
-        seeds = [b"escrow", maker.key().as_ref(), escrow.seed.to_le_bytes().as_ref()],
-        bump = escrow.bump,
+        seeds = [b"crux", maker.key().as_ref(), crux.seed.to_le_bytes().as_ref()],
+        bump = crux.bump,
     )]
-    pub escrow: Account<'info, Escrow>,
+    pub crux: Account<'info, Crux>,
 
 
     #[account(
         mut,
         associated_token::mint = mint_a,
-        associated_token::authority = escrow,
+        associated_token::authority = crux,
         associated_token::token_program = token_program
     )]
     pub vault: InterfaceAccount<'info, TokenAccount>,
@@ -76,7 +87,7 @@ impl<'info> Take<'info> {
         };
         let cpi_ctx = CpiContext::new(self.token_program.to_account_info(),transfer_account);
 
-        transfer_checked(cpi_ctx, self.escrow.receive_amount, self.mint_b.decimals)
+        transfer_checked(cpi_ctx, self.crux.receive_amount, self.mint_b.decimals)
     }
 
     pub fn withdraw_and_close_vault(&mut self)-> Result<()> {
@@ -85,14 +96,14 @@ impl<'info> Take<'info> {
             from: self.vault.to_account_info(),
             mint: self.mint_a.to_account_info(),
             to: self.taker_ata_a.to_account_info(),
-            authority: self.escrow.to_account_info()
+            authority: self.crux.to_account_info()
         };
 
         let signer_seeds: [&[&[u8]] ;1] = [&[
-            b"escrow",
+            b"crux",
             self.maker.to_account_info().key.as_ref(),
-            &self.escrow.seed.to_le_bytes()[..],
-            &[self.escrow.bump]
+            &self.crux.seed.to_le_bytes()[..],
+            &[self.crux.bump]
         ]];
 
         let cpi_ctx = CpiContext::new_with_signer(self.token_program.to_account_info(), transfer_accounts, &signer_seeds);
@@ -102,7 +113,7 @@ impl<'info> Take<'info> {
         let close_accounts = CloseAccount {
             account: self.vault.to_account_info(),
             destination: self.maker.to_account_info(),
-            authority: self.escrow.to_account_info(),
+            authority: self.crux.to_account_info(),
         };
 
         let close_ctx = CpiContext::new_with_signer(self.token_program.to_account_info(), close_accounts, &signer_seeds);
